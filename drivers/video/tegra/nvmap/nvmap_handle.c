@@ -64,8 +64,10 @@ void nvmap_handle_add(struct nvmap_device *dev, struct nvmap_handle *h)
 {
 	struct rb_node **p;
 	struct rb_node *parent = NULL;
+	static u64 serial_id_counter; /* protected by handle_lock */
 
 	spin_lock(&dev->handle_lock);
+	h->serial_id = ++serial_id_counter;
 	p = &dev->handles.rb_node;
 	while (*p) {
 		struct nvmap_handle *b;

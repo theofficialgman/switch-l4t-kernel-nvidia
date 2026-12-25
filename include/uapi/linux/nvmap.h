@@ -427,6 +427,49 @@ struct nvmap_duplicate_handle {
 #define NVMAP_IOC_DUP_HANDLE _IOWR(NVMAP_IOC_MAGIC, 106, \
 		struct nvmap_duplicate_handle)
 
+/*
+ * L4T r36 layouts: each is the older one with a field appended. nvmap_ioctl()
+ * tells them apart by the size in the ioctl number.
+ */
+struct nvmap_alloc_handle_v2 {
+	__u32 handle;
+	__u32 heap_mask;
+	__u32 flags;
+	__u32 align;
+	__s32 numa_nid;		/* ignored: there is one node */
+};
+
+struct nvmap_handle_parameters_v3 {
+	__u8 contig;
+	__u32 import_id;
+	__u32 handle;
+	__u32 heap_number;
+	__u32 access_flags;
+	__u64 heap;
+	__u64 align;
+	__u64 coherency;
+	__u64 size;
+	__u64 offset;
+	__u64 serial_id;	/* unique per nvmap handle */
+};
+
+struct nvmap_query_heap_params_v2 {
+	__u32 heap_mask;
+	__u32 flags;
+	__u8 contig;
+	__u64 total;
+	__u64 free;
+	__u64 largest_free_block;
+	__u32 granule_size;
+};
+
+#define NVMAP_IOC_ALLOC_V2 \
+	_IOW(NVMAP_IOC_MAGIC, 3, struct nvmap_alloc_handle_v2)
+#define NVMAP_IOC_PARAMETERS_V3 \
+	_IOR(NVMAP_IOC_MAGIC, 27, struct nvmap_handle_parameters_v3)
+#define NVMAP_IOC_QUERY_HEAP_PARAMS_V2 _IOR(NVMAP_IOC_MAGIC, 105, \
+		struct nvmap_query_heap_params_v2)
+
 #define NVMAP_IOC_MAXNR (_IOC_NR(NVMAP_IOC_DUP_HANDLE))
 
 #endif /* __UAPI_LINUX_NVMAP_H */

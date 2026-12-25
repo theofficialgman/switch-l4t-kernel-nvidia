@@ -69,6 +69,9 @@ int nvmap_ioctl_query_heap_params(struct file *filp, void __user *arg);
 
 int nvmap_ioctl_query_handle_parameters(struct file *filp, void __user *arg);
 int nvmap_ioctl_query_handle_parameters_v2(struct file *filp, void __user *arg);
+int nvmap_ioctl_query_handle_parameters_v3(struct file *filp, void __user *arg);
+
+int nvmap_ioctl_query_heap_params_v2(struct file *filp, void __user *arg);
 
 int nvmap_ioctl_dup_handle(struct file *filp, void __user *arg);
 

@@ -1047,6 +1047,53 @@ int nvmap_ioctl_query_handle_parameters_v2(struct file *filp, void __user *arg)
 	return put_user(0ULL, &uop->offset) ? -EFAULT : 0;
 }
 
+/* L4T r36 appends a number that identifies the underlying nvmap handle */
+int nvmap_ioctl_query_handle_parameters_v3(struct file *filp, void __user *arg)
+{
+	struct nvmap_handle_parameters_v3 __user *uop = arg;
+	struct nvmap_handle *handle;
+	u64 serial_id;
+	u32 fd;
+	int err;
+
+	BUILD_BUG_ON(sizeof(struct nvmap_handle_parameters_v2) !=
+		     offsetof(struct nvmap_handle_parameters_v3, serial_id));
+
+	err = nvmap_ioctl_query_handle_parameters_v2(filp, arg);
+	if (err)
+		return err;
+
+	if (get_user(fd, &uop->handle))
+		return -EFAULT;
+
+	handle = nvmap_handle_get_from_fd(fd);
+	if (!handle)
+		return -ENODEV;
+	serial_id = handle->serial_id;
+	nvmap_handle_put(handle);
+
+	return put_user(serial_id, &uop->serial_id) ? -EFAULT : 0;
+}
+
+/*
+ * L4T r36 appends the granule size. It is only larger than a page for GPU
+ * carveouts, which T210 does not have.
+ */
+int nvmap_ioctl_query_heap_params_v2(struct file *filp, void __user *arg)
+{
+	struct nvmap_query_heap_params_v2 __user *uop = arg;
+	int err;
+
+	BUILD_BUG_ON(sizeof(struct nvmap_query_heap_params) !=
+		     offsetof(struct nvmap_query_heap_params_v2, granule_size));
+
+	err = nvmap_ioctl_query_heap_params(filp, arg);
+	if (err)
+		return err;
+
+	return put_user((u32)PAGE_SIZE, &uop->granule_size) ? -EFAULT : 0;
+}
+
 /* access_flags value for a read-only duplicate, as defined by L4T r35 */
 #define NVMAP_DUP_HANDLE_RO	(0x1U << 9)
 

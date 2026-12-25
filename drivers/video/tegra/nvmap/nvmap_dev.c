@@ -357,6 +357,7 @@ static long nvmap_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		break;
 
 	case NVMAP_IOC_ALLOC:
+	case NVMAP_IOC_ALLOC_V2: /* reads only the common fields */
 		err = nvmap_ioctl_alloc(filp, uarg);
 		break;
 
@@ -473,12 +474,20 @@ static long nvmap_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		err = nvmap_ioctl_query_heap_params(filp, uarg);
 		break;
 
+	case NVMAP_IOC_QUERY_HEAP_PARAMS_V2:
+		err = nvmap_ioctl_query_heap_params_v2(filp, uarg);
+		break;
+
 	case NVMAP_IOC_PARAMETERS:
 		err = nvmap_ioctl_query_handle_parameters(filp, uarg);
 		break;
 
 	case NVMAP_IOC_PARAMETERS_V2:
 		err = nvmap_ioctl_query_handle_parameters_v2(filp, uarg);
+		break;
+
+	case NVMAP_IOC_PARAMETERS_V3:
+		err = nvmap_ioctl_query_handle_parameters_v3(filp, uarg);
 		break;
 
 	case NVMAP_IOC_DUP_HANDLE:

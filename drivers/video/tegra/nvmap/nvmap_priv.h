@@ -185,6 +185,7 @@ struct nvmap_handle {
 	u64 ivm_id;
 	int peer;		/* Peer VM number */
 	bool is_ro;		/* Is handle read-only? */
+	u64 serial_id;		/* unique for the life of the driver */
 };
 
 struct nvmap_handle_info {
