@@ -1027,3 +1027,73 @@ int nvmap_ioctl_query_handle_parameters(struct file *filp, void __user *arg)
 exit:
 	return -ENODEV;
 }
+
+/*
+ * The r35 struct only appends offset, so fill the common prefix with the r32
+ * handler. Sub-buffer handles do not exist on this kernel: offset is always 0.
+ */
+int nvmap_ioctl_query_handle_parameters_v2(struct file *filp, void __user *arg)
+{
+	struct nvmap_handle_parameters_v2 __user *uop = arg;
+	int err;
+
+	BUILD_BUG_ON(sizeof(struct nvmap_handle_parameters) !=
+		     offsetof(struct nvmap_handle_parameters_v2, offset));
+
+	err = nvmap_ioctl_query_handle_parameters(filp, arg);
+	if (err)
+		return err;
+
+	return put_user(0ULL, &uop->offset) ? -EFAULT : 0;
+}
+
+/* access_flags value for a read-only duplicate, as defined by L4T r35 */
+#define NVMAP_DUP_HANDLE_RO	(0x1U << 9)
+
+/*
+ * r35 userspace calls this after a successful NVMAP_IOC_PARAMETERS. It is
+ * NVMAP_IOC_FROM_FD with a separate output field. There are no read-only
+ * dma_bufs on this kernel, so refuse those instead of returning a writable one.
+ */
+int nvmap_ioctl_dup_handle(struct file *filp, void __user *arg)
+{
+	struct nvmap_client *client = filp->private_data;
+	struct nvmap_duplicate_handle op;
+	struct nvmap_handle_ref *ref;
+	struct nvmap_handle *handle = NULL;
+	struct dma_buf *dmabuf;
+	int fd;
+
+	if (copy_from_user(&op, arg, sizeof(op)))
+		return -EFAULT;
+
+	if (!client)
+		return -ENODEV;
+
+	if (op.access_flags & NVMAP_DUP_HANDLE_RO)
+		return -EOPNOTSUPP;
+
+	ref = nvmap_create_handle_from_fd(client, op.handle);
+	if (!IS_ERR(ref)) {
+		handle = ref->handle;
+		dmabuf = handle->dmabuf;
+		fd = nvmap_get_dmabuf_fd(client, handle);
+		if (fd < 0) {
+			/* the export already dropped its own dma_buf reference */
+			nvmap_free_handle(client, handle);
+			return fd;
+		}
+	} else {
+		/* the fd might be a dma_buf that nvmap did not export */
+		dmabuf = dma_buf_get(op.handle);
+		if (IS_ERR(dmabuf))
+			return PTR_ERR(dmabuf);
+		fd = nvmap_dmabuf_duplicate_gen_fd(client, dmabuf);
+		if (fd < 0)
+			return fd;
+	}
+
+	op.dup_handle = fd;
+	return nvmap_install_fd(client, handle, fd, arg, &op, sizeof(op), 1,
+				dmabuf);
+}

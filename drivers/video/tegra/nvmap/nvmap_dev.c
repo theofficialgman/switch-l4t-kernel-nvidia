@@ -477,6 +477,14 @@ static long nvmap_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 		err = nvmap_ioctl_query_handle_parameters(filp, uarg);
 		break;
 
+	case NVMAP_IOC_PARAMETERS_V2:
+		err = nvmap_ioctl_query_handle_parameters_v2(filp, uarg);
+		break;
+
+	case NVMAP_IOC_DUP_HANDLE:
+		err = nvmap_ioctl_dup_handle(filp, uarg);
+		break;
+
 	default:
 		pr_warn("Unknown NVMAP_IOC = 0x%x\n", cmd);
 	}

@@ -287,6 +287,20 @@ struct nvmap_handle_parameters {
     __u64 size;
 };
 
+/* L4T r35 layout: r32 layout with offset appended */
+struct nvmap_handle_parameters_v2 {
+    __u8 contig;
+    __u32 import_id;
+    __u32 handle;
+    __u32 heap_number;
+    __u32 access_flags;
+    __u64 heap;
+    __u64 align;
+    __u64 coherency;
+    __u64 size;
+    __u64 offset;
+};
+
 #define NVMAP_IOC_MAGIC 'N'
 
 /* Creates a new memory handle. On input, the argument is the size of the new
@@ -387,6 +401,8 @@ struct nvmap_handle_parameters {
 
 #define NVMAP_IOC_PARAMETERS \
 	_IOR(NVMAP_IOC_MAGIC, 27, struct nvmap_handle_parameters)
+#define NVMAP_IOC_PARAMETERS_V2 \
+	_IOR(NVMAP_IOC_MAGIC, 27, struct nvmap_handle_parameters_v2)
 /* START of T124 IOCTLS */
 /* Actually allocates memory for the specified handle, with kind */
 #define NVMAP_IOC_ALLOC_KIND _IOW(NVMAP_IOC_MAGIC, 100, struct nvmap_alloc_kind_handle)
@@ -401,6 +417,16 @@ struct nvmap_handle_parameters {
 #define NVMAP_IOC_QUERY_HEAP_PARAMS _IOR(NVMAP_IOC_MAGIC, 105, \
 		struct nvmap_query_heap_params)
 
-#define NVMAP_IOC_MAXNR (_IOC_NR(NVMAP_IOC_QUERY_HEAP_PARAMS))
+/* L4T r35: duplicate a handle, returning a new fd in dup_handle */
+struct nvmap_duplicate_handle {
+	__u32 handle;
+	__u32 access_flags;
+	__u32 dup_handle;
+};
+
+#define NVMAP_IOC_DUP_HANDLE _IOWR(NVMAP_IOC_MAGIC, 106, \
+		struct nvmap_duplicate_handle)
+
+#define NVMAP_IOC_MAXNR (_IOC_NR(NVMAP_IOC_DUP_HANDLE))
 
 #endif /* __UAPI_LINUX_NVMAP_H */
