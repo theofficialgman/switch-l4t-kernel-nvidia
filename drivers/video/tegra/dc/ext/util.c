@@ -34,7 +34,8 @@ int tegra_dc_ext_pin_window(struct tegra_dc_ext_user *user, u32 fd,
 
 	*dc_buf = NULL;
 	*phys_addr = -1;
-	if (!fd)
+	/* "no buffer" is 0 for r32 userspace and negative for r35 */
+	if ((s32)fd <= 0)
 		return 0;
 
 	dc_dmabuf = kzalloc(sizeof(*dc_dmabuf), GFP_KERNEL);

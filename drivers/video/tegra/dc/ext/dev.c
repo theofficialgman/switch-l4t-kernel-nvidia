@@ -1460,7 +1460,7 @@ static int sanitize_flip_args(struct tegra_dc_ext_user *user,
 		input_h.full = win->h;
 		w = dfixed_trunc(input_w);
 		h = dfixed_trunc(input_h);
-		if (win->buff_id != 0 &&
+		if ((s32)win->buff_id > 0 &&
 			(w == 0 || h == 0 ||
 			win->out_w == 0 || win->out_h == 0)) {
 			dev_err(&dc->ndev->dev,
@@ -1594,7 +1594,7 @@ static int tegra_dc_ext_pin_windows(struct tegra_dc_ext_user *user,
 		if (ret)
 			return ret;
 
-		if (flip_win->attr.buff_id_u) {
+		if ((s32)flip_win->attr.buff_id_u > 0) {
 			ret = tegra_dc_ext_pin_window(user,
 					      flip_win->attr.buff_id_u,
 					      &flip_win->handle[TEGRA_DC_U],
@@ -1606,7 +1606,7 @@ static int tegra_dc_ext_pin_windows(struct tegra_dc_ext_user *user,
 			flip_win->phys_addr_u = 0;
 		}
 
-		if (flip_win->attr.buff_id_v) {
+		if ((s32)flip_win->attr.buff_id_v > 0) {
 			ret = tegra_dc_ext_pin_window(user,
 					      flip_win->attr.buff_id_v,
 					      &flip_win->handle[TEGRA_DC_V],
@@ -1619,9 +1619,9 @@ static int tegra_dc_ext_pin_windows(struct tegra_dc_ext_user *user,
 		}
 
 		if (flip_win->attr.flags & TEGRA_DC_EXT_FLIP_FLAG_COMPRESSED) {
-			/* use buff_id of the main surface when cde is 0 */
+			/* use buff_id of the main surface when cde has none */
 			__u32 cde_buff_id = flip_win->attr.cde.buff_id;
-			if (!cde_buff_id)
+			if ((s32)cde_buff_id <= 0)
 				cde_buff_id = flip_win->attr.buff_id;
 			ret = tegra_dc_ext_pin_window(user,
 					      cde_buff_id,
@@ -2603,7 +2603,7 @@ static int tegra_dc_ext_negotiate_bw(struct tegra_dc_ext_user *user,
 	for (i = 0; i < win_num; i++) {
 		int idx = wins[i].index;
 
-		if (wins[i].buff_id > 0) {
+		if ((s32)wins[i].buff_id > 0) {
 			tegra_dc_ext_set_windowattr_basic(&dc->tmp_wins[idx],
 							  &wins[i]);
 		} else {
