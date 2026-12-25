@@ -20,7 +20,8 @@ nvhost-objs = \
 	chip_support.o \
 	nvhost_vm.o \
 	nvhost_pd.o \
-	interrupt_syncpt.o
+	interrupt_syncpt.o \
+	syncpt_fd.o
 
 obj-$(CONFIG_TEGRA_GRHOST) += nvhost.o
 obj-$(CONFIG_TEGRA_GRHOST) += host1x/

@@ -18,6 +18,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <linux/idr.h>
 #include <linux/slab.h>
 #include <linux/kref.h>
 #include <linux/err.h>
@@ -262,7 +263,24 @@ static int id_cmp(const void *_id1, const void *_id2)
 	return 0;
 }
 
-static int pin_array_ids(struct platform_device *dev,
+/* Get a reference to a buffer named by a dma-buf fd or a registered id. */
+static struct dma_buf *job_get_buf(struct nvhost_job *job, u32 id)
+{
+	struct dma_buf *buf;
+
+	if (!job->buffers)
+		return dma_buf_get(id);
+
+	buf = idr_find(job->buffers, id);
+	if (!buf)
+		return ERR_PTR(-EINVAL);
+
+	get_dma_buf(buf);
+	return buf;
+}
+
+static int pin_array_ids(struct nvhost_job *job,
+		struct platform_device *dev,
 		struct nvhost_pinid *ids,
 		dma_addr_t *phys_addr,
 		u32 count,
@@ -287,7 +305,7 @@ static int pin_array_ids(struct platform_device *dev,
 			continue;
 		}
 
-		buf = dma_buf_get(ids[i].id);
+		buf = job_get_buf(job, ids[i].id);
 		if (IS_ERR(buf)) {
 			err = -EINVAL;
 			nvhost_err(&dev->dev, "could not get buf err=%d", err);
@@ -368,7 +386,7 @@ static int pin_job_mem(struct nvhost_job *job)
 	}
 
 	/* validate array and pin unique ids, get refs for reloc unpinning */
-	result = pin_array_ids(job->ch->vm->pdev,
+	result = pin_array_ids(job, job->ch->vm->pdev,
 		job->pin_ids, job->addr_phys,
 		job->num_relocs,
 		job->unpins);
@@ -386,7 +404,7 @@ static int pin_job_mem(struct nvhost_job *job)
 	}
 
 	/* validate array and pin unique ids, get refs for gather unpinning */
-	result = pin_array_ids(nvhost_get_host(job->ch->dev)->dev,
+	result = pin_array_ids(job, nvhost_get_host(job->ch->dev)->dev,
 		&job->pin_ids[job->num_relocs],
 		&job->addr_phys[job->num_relocs],
 		job->num_gathers,
@@ -522,7 +540,7 @@ int nvhost_job_pin(struct nvhost_job *job, struct nvhost_syncpt *sp)
 		if (!g->buf) {
 			u64 end_offset;
 
-			g->buf = dma_buf_get(g->mem_id);
+			g->buf = job_get_buf(job, g->mem_id);
 			if (IS_ERR(g->buf)) {
 				err = PTR_ERR(g->buf);
 				g->buf = NULL;

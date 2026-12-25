@@ -30,6 +30,8 @@ struct nvhost_waitchk;
 struct nvhost_syncpt;
 struct sg_table;
 
+struct idr;
+
 struct nvhost_job_gather {
 	u32 words;
 	struct sg_table *mem_sgt;
@@ -102,6 +104,12 @@ struct nvhost_job {
 
 	/* Sync point id, number of increments and end related to the submit */
 	u32 client_managed_syncpt;
+
+	/*
+	 * The client's registered buffers. NULL if it names buffers by dma-buf
+	 * fd. Valid only until the job is pinned.
+	 */
+	struct idr *buffers;
 	struct nvhost_job_syncpt *sp;
 	int num_syncpts;
 

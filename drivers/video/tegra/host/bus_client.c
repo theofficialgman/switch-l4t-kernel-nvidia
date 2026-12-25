@@ -16,6 +16,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
+#include <linux/idr.h>
 #include <linux/slab.h>
 #include <linux/string.h>
 #include <linux/spinlock.h>
@@ -59,6 +60,7 @@
 #include "nvhost_channel.h"
 #include "nvhost_job.h"
 #include "nvhost_sync.h"
+#include "syncpt_fd.h"
 #include "vhost/vhost.h"
 
 static int validate_reg(struct platform_device *ndev, u32 offset, int count)
@@ -256,7 +258,20 @@ struct nvhost_channel_userctx {
 
 	/* used for attaching to ctx list in device pdata */
 	struct list_head node;
+
+	/*
+	 * Buffers registered by r36 clients, protected by ioctl_lock. Once a
+	 * client registers one, its submits name all buffers by id.
+	 */
+	struct idr buffers;
+	bool uses_buffer_ids;
 };
+
+static int nvhost_put_buffer(int id, void *buf, void *data)
+{
+	dma_buf_put(buf);
+	return 0;
+}
 
 static int nvhost_channelrelease(struct inode *inode, struct file *filp)
 {
@@ -311,6 +326,10 @@ static int nvhost_channelrelease(struct inode *inode, struct file *filp)
 			priv->client_managed_syncpt = 0;
 		}
 	}
+
+	/* jobs still running hold their own references */
+	idr_for_each(&priv->buffers, nvhost_put_buffer, NULL);
+	idr_destroy(&priv->buffers);
 
 	if (pdata->keepalive)
 		nvhost_module_idle(priv->pdev);
@@ -412,6 +431,7 @@ static int __nvhost_channelopen(struct inode *inode,
 	priv->timeout = host1x_pdata->nvhost_timeout_default;
 	priv->timeout_debug_dump = true;
 	mutex_init(&priv->ioctl_lock);
+	idr_init(&priv->buffers);
 	priv->pdev = pdev;
 
 	if (!tegra_platform_is_silicon())
@@ -853,7 +873,9 @@ static int nvhost_ioctl_channel_submit(struct nvhost_channel_userctx *ctx,
 	if (err)
 		goto put_job;
 
+	job->buffers = ctx->uses_buffer_ids ? &ctx->buffers : NULL;
 	err = nvhost_job_pin(job, &nvhost_get_host(ctx->pdev)->syncpt);
+	job->buffers = NULL;
 	nvhost_module_idle(ctx->pdev);
 	if (err)
 		goto put_job;
@@ -1197,6 +1219,108 @@ static int nvhost_ioctl_channel_set_syncpoint_name(
 	nvhost_err(&pdata->pdev->dev, "invalid syncpoint id %u",
 		   buf->syncpt_id);
 	return -EINVAL;
+}
+
+static int nvhost_ioctl_channel_attach_syncpt(
+	struct nvhost_channel_userctx *ctx,
+	struct nvhost_channel_attach_syncpt_args *args)
+{
+	struct nvhost_device_data *pdata = platform_get_drvdata(ctx->pdev);
+	struct nvhost_master *host = nvhost_get_host(pdata->pdev);
+	u32 *syncpt_list;
+	u32 syncpt_id;
+	size_t i;
+	int err;
+
+	if (args->flags & ~(1<<0))
+		return -EINVAL;
+
+	/* Other policies share the channel's syncpoints between clients. */
+	if (pdata->resource_policy != RESOURCE_PER_CHANNEL_INSTANCE)
+		return -EINVAL;
+
+	err = nvhost_syncpt_fd_get(args->syncpt_fd, &host->syncpt, &syncpt_id);
+	if (err) {
+		nvhost_err(&pdata->pdev->dev, "invalid syncpoint fd");
+		return err;
+	}
+
+	syncpt_list = ctx->syncpts;
+
+	if (args->flags == NVHOST_IOCTL_CHANNEL_ATTACH_SYNCPT_ATTACH) {
+		for (i = 0; i < NVHOST_MODULE_MAX_SYNCPTS; i++) {
+			if (!syncpt_list[i]) {
+				/* Don't drop the reference. It's held until
+				 * the detach call.
+				 */
+				syncpt_list[i] = syncpt_id;
+				break;
+			}
+		}
+
+		if (i == NVHOST_MODULE_MAX_SYNCPTS) {
+			err = -EBUSY;
+			goto put_syncpt;
+		}
+	} else {
+		for (i = 0; i < NVHOST_MODULE_MAX_SYNCPTS; i++) {
+			if (syncpt_list[i] == syncpt_id) {
+				/* Drop the ref taken during attach call. */
+				nvhost_syncpt_put_ref(&host->syncpt, syncpt_id);
+				/* Drop the ref taken above. */
+				nvhost_syncpt_put_ref(&host->syncpt, syncpt_id);
+				syncpt_list[i] = 0;
+				break;
+			}
+		}
+
+		if (i == NVHOST_MODULE_MAX_SYNCPTS) {
+			err = -EINVAL;
+			goto put_syncpt;
+		}
+	}
+
+	return 0;
+
+put_syncpt:
+	nvhost_syncpt_put_ref(&host->syncpt, syncpt_id);
+
+	return err;
+}
+
+static int nvhost_ioctl_channel_register_buffer(
+	struct nvhost_channel_userctx *ctx,
+	struct nvhost_channel_register_buffer_args *args)
+{
+	struct dma_buf *buf;
+	int id;
+
+	if (args->flags & ~NVHOST_IOCTL_CHANNEL_REGISTER_BUFFER_UNREGISTER)
+		return -EINVAL;
+
+	if (args->flags & NVHOST_IOCTL_CHANNEL_REGISTER_BUFFER_UNREGISTER) {
+		buf = idr_find(&ctx->buffers, args->id);
+		if (!buf)
+			return -EINVAL;
+
+		idr_remove(&ctx->buffers, args->id);
+		dma_buf_put(buf);
+		return 0;
+	}
+
+	buf = dma_buf_get(args->fd);
+	if (IS_ERR(buf))
+		return PTR_ERR(buf);
+
+	id = idr_alloc(&ctx->buffers, buf, 1, 0x10000, GFP_KERNEL);
+	if (id < 0) {
+		dma_buf_put(buf);
+		return id;
+	}
+
+	args->id = id;
+	ctx->uses_buffer_ids = true;
+	return 0;
 }
 
 static long nvhost_channelctl(struct file *filp,
@@ -1563,6 +1687,18 @@ static long nvhost_channelctl(struct file *filp,
 	{
 		err = nvhost_ioctl_channel_set_syncpoint_name(priv,
 			(struct nvhost_set_syncpt_name_args *)buf);
+		break;
+	}
+	case NVHOST_IOCTL_CHANNEL_REGISTER_BUFFER:
+	{
+		err = nvhost_ioctl_channel_register_buffer(priv,
+			(struct nvhost_channel_register_buffer_args *)buf);
+		break;
+	}
+	case NVHOST_IOCTL_CHANNEL_ATTACH_SYNCPT:
+	{
+		err = nvhost_ioctl_channel_attach_syncpt(priv,
+			(struct nvhost_channel_attach_syncpt_args *)buf);
 		break;
 	}
 	default:

@@ -268,6 +268,21 @@ struct nvhost_channel_map_buffer_args {
 	__u64 table_address;	/* pointer to beginning of buffer */
 };
 
+#define NVHOST_IOCTL_CHANNEL_ATTACH_SYNCPT_ATTACH       (1 << 0)
+struct nvhost_channel_attach_syncpt_args {
+	__s32 syncpt_fd;
+	__u32 flags;
+};
+
+/* r36: submits name buffers by the id returned here instead of a dma-buf fd */
+#define NVHOST_IOCTL_CHANNEL_REGISTER_BUFFER_UNREGISTER	(1 << 0)
+struct nvhost_channel_register_buffer_args {
+	__s32 fd;		/* in, unused when unregistering */
+	__u32 id;		/* out, in when unregistering */
+	__u32 flags;		/* in */
+	__u32 pad;
+};
+
 #define NVHOST_IOCTL_CHANNEL_GET_SYNCPOINTS	\
 	_IOR(NVHOST_IOCTL_MAGIC, 2, struct nvhost_get_param_args)
 #define NVHOST_IOCTL_CHANNEL_GET_WAITBASES	\
@@ -320,6 +335,10 @@ struct nvhost_channel_map_buffer_args {
 
 #define NVHOST_IOCTL_CHANNEL_SET_SYNCPOINT_NAME	\
 	_IOW(NVHOST_IOCTL_MAGIC, 30, struct nvhost_set_syncpt_name_args)
+#define NVHOST_IOCTL_CHANNEL_ATTACH_SYNCPT \
+	_IOWR(NVHOST_IOCTL_MAGIC, 31, struct nvhost_channel_attach_syncpt_args)
+#define NVHOST_IOCTL_CHANNEL_REGISTER_BUFFER \
+	_IOWR(NVHOST_IOCTL_MAGIC, 32, struct nvhost_channel_register_buffer_args)
 
 #define NVHOST_IOCTL_CHANNEL_SET_ERROR_NOTIFIER  \
 	_IOWR(NVHOST_IOCTL_MAGIC, 111, struct nvhost_set_error_notifier)
@@ -450,6 +469,13 @@ struct nvhost_ctrl_poll_fd_trigger_event_args {
 	__u32 padding;
 };
 
+struct nvhost_ctrl_alloc_syncpt_args {
+	__u32 flags; 		/* in  */
+	__s32 fd;		/* out */
+	__u32 syncpt_id;	/* out */
+	__u32 padding;
+};
+
 #define NVHOST_IOCTL_CTRL_SYNCPT_READ		\
 	_IOWR(NVHOST_IOCTL_MAGIC, 1, struct nvhost_ctrl_syncpt_read_args)
 #define NVHOST_IOCTL_CTRL_SYNCPT_INCR		\
@@ -490,9 +516,11 @@ struct nvhost_ctrl_poll_fd_trigger_event_args {
 	_IOR(NVHOST_IOCTL_MAGIC, 16, struct nvhost_ctrl_poll_fd_create_args)
 #define NVHOST_IOCTL_CTRL_POLL_FD_TRIGGER_EVENT        \
 	_IOW(NVHOST_IOCTL_MAGIC, 17, struct nvhost_ctrl_poll_fd_trigger_event_args)
+#define NVHOST_IOCTL_CTRL_ALLOC_SYNCPT		\
+	_IOWR(NVHOST_IOCTL_MAGIC, 18, struct nvhost_ctrl_alloc_syncpt_args)
 
 #define NVHOST_IOCTL_CTRL_LAST			\
-	_IOC_NR(NVHOST_IOCTL_CTRL_POLL_FD_TRIGGER_EVENT)
+	_IOC_NR(NVHOST_IOCTL_CTRL_ALLOC_SYNCPT)
 #define NVHOST_IOCTL_CTRL_MAX_ARG_SIZE	\
 	sizeof(struct nvhost_ctrl_syncpt_waitmex_args)
 
