@@ -324,6 +324,45 @@ static int nvhost_ioctl_ctrl_sync_fence_set_name(
 #endif
 }
 
+/* The syncpoint ids and thresholds in a fence; r36's EGL imports fences with it. */
+static int nvhost_ioctl_ctrl_sync_file_extract(
+	struct nvhost_ctrl_userctx *ctx,
+	struct nvhost_ctrl_sync_file_extract *args)
+{
+#ifdef CONFIG_TEGRA_GRHOST_SYNC
+	struct nvhost_ctrl_sync_fence_info __user *out =
+		(void __user *)(uintptr_t)args->fences_ptr;
+	struct sync_fence *fence = nvhost_sync_fdget(args->fd);
+	u32 num_pts, i, limit;
+	int err = 0;
+
+	if (!fence)
+		return -EINVAL;
+
+	num_pts = nvhost_sync_num_pts(fence);
+	limit = min(num_pts, args->num_fences);
+
+	for (i = 0; i < limit; i++) {
+		struct sync_pt *pt = sync_pt_from_fence(fence->cbs[i].sync_pt);
+		struct nvhost_ctrl_sync_fence_info info = {
+			.id = nvhost_sync_pt_id(pt),
+			.thresh = nvhost_sync_pt_thresh(pt),
+		};
+
+		if (copy_to_user(out + i, &info, sizeof(info))) {
+			err = -EFAULT;
+			break;
+		}
+	}
+
+	args->num_fences = num_pts;
+	sync_fence_put(fence);
+	return err;
+#else
+	return -EINVAL;
+#endif
+}
+
 static int nvhost_ioctl_ctrl_module_mutex(struct nvhost_ctrl_userctx *ctx,
 	struct nvhost_ctrl_module_mutex_args *args)
 {
@@ -648,6 +687,9 @@ static long nvhost_ctrlctl(struct file *filp,
 		break;
 	case NVHOST_IOCTL_CTRL_ALLOC_SYNCPT:
 		err = nvhost_syncpt_fd_alloc(priv->dev, (void *)buf);
+		break;
+	case NVHOST_IOCTL_CTRL_SYNC_FILE_EXTRACT:
+		err = nvhost_ioctl_ctrl_sync_file_extract(priv, (void *)buf);
 		break;
 	default:
 		nvhost_err(&priv->dev->dev->dev, "invalid cmd 0x%x", cmd);
