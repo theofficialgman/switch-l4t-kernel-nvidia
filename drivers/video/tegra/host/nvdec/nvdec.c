@@ -329,6 +329,8 @@ static int nvhost_nvdec_init_sw(struct platform_device *dev)
 err_ucode:
 	kfree(m[0]);
 	kfree(m[1]);
+	kfree(m);
+	set_nvdec(dev, NULL);
 
 	return err;
 }
